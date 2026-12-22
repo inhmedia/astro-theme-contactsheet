@@ -1,0 +1,32 @@
+---
+import Who from '../components/Who.astro';
+import Base from '../layouts/Base.astro';
+import { getSeries } from '../lib/series';
+import { href } from '../lib/urls';
+import { site } from '../site.config';
+
+const series = await getSeries();
+---
+
+<Base title="Page not found" description={`This address isn’t on ${site.title}’s site. It may have moved, or the link may be mistyped.`} noindex canonical={false}>
+  <div class="view view--text">
+    <Who heading="Page not found" text="This address isn’t on the site. It may have moved, or the link may be mistyped." />
+    <div class="page" id="text">
+      {
+        series.length > 0 && (
+          <section aria-labelledby="series">
+            <h2 id="series">Series</h2>
+            <ul class="index">
+              {series.map((item) => (
+                <li>
+                  <a href={href(item.path)}>{item.title}</a>
+                  <span class="num">{item.meta}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+    </div>
+  </div>
+</Base>

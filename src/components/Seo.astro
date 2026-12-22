@@ -1,0 +1,118 @@
+---
+/**
+ * Head SEO for every page: title, description, robots, canonical, Open Graph,
+ * Twitter card, feed link and a JSON-LD @graph with linked @ids.
+ */
+import type { ImageMetadata } from 'astro';
+import { getImage } from 'astro:assets';
+import type { Shown } from '../lib/pictures';
+import { breadcrumbNode, type Crumb, galleryNode, ids, personNode, photoNodes, websiteNode } from '../lib/schema';
+import { share } from '../lib/share';
+import type { Series } from '../lib/series';
+import { excerpt, shorten } from '../lib/text';
+import { absolute, paths } from '../lib/urls';
+import { site } from '../site.config';
+
+export interface Props {
+  /** Page title. Rendered as "{title} | {site title}" unless that passes 60 characters. */
+  title: string;
+  /** Meta description. Falls back to the first paragraph of `body`, then the site description. */
+  description?: string;
+  /** Raw Markdown body, for the description fallback. */
+  body?: string;
+  /** For og:image: a photo, or the path of a 1200 by 630 card. Falls back to the site default. */
+  image?: ImageMetadata | string;
+  imageAlt?: string;
+  noindex?: boolean;
+  /** Set false for pages that shouldn't declare a canonical URL (404). */
+  canonical?: boolean;
+  pageType?: 'WebPage' | 'CollectionPage' | 'AboutPage' | 'ContactPage' | 'ImageGallery';
+  breadcrumbs?: Crumb[];
+  /** Series page: when it was made. */
+  date?: Date;
+  /** The photos on the film. Each gets its creator, credit and license. */
+  photos?: Shown[];
+  /** Home page: the series it lists. */
+  series?: Series[];
+}
+
+const { title, description, body, image, imageAlt, noindex = false, canonical = true, pageType = 'WebPage', breadcrumbs = [], date, photos = [], series = [] } = Astro.props;
+
+const origin = Astro.site ?? new URL(site.url);
+// Astro calls the 404 page /404/, an address that doesn't exist. It's built as /404.html.
+const canonicalUrl = new URL(Astro.url.pathname.replace(/\/404\/?$/, '/404.html'), origin).toString();
+
+const branded = title.startsWith(site.title) ? title : `${title} | ${site.title}`;
+const pageTitle = branded.length > 60 ? shorten(title, 60) : branded;
+const metaDescription = shorten(description ?? excerpt(body) ?? site.description, 160);
+
+// The site's own picture, from public/, at its real size.
+const shared = await share();
+const og: { url?: string; alt: string; width?: number; height?: number } = { url: shared.url && absolute(shared.url, origin), alt: site.defaultImage.alt, width: shared.width, height: shared.height };
+if (image) {
+  og.alt = imageAlt ?? title;
+  if (typeof image === 'string') Object.assign(og, { url: absolute(image, origin), width: 1200, height: 630 });
+  else {
+    og.width = Math.min(1200, image.width);
+    og.height = Math.round((og.width * image.height) / image.width);
+    og.url = new URL((await getImage({ src: image, width: og.width, format: 'jpg', quality: 82 })).src, origin).toString();
+  }
+}
+
+// ── JSON-LD ────────────────────────────────────────────────────────────────
+const webpage: Record<string, unknown> = {
+  '@type': pageType,
+  '@id': ids.webpage(canonicalUrl),
+  url: canonicalUrl,
+  name: title,
+  description: metaDescription,
+  inLanguage: site.locale,
+  isPartOf: { '@id': ids.website(origin) },
+  primaryImageOfPage: og.url ? { '@type': 'ImageObject', url: og.url } : undefined,
+};
+const graph: Record<string, unknown>[] = [websiteNode(origin), personNode(origin), webpage];
+
+if (breadcrumbs.length) {
+  graph.push(breadcrumbNode(canonicalUrl, breadcrumbs, origin));
+  webpage.breadcrumb = { '@id': ids.breadcrumb(canonicalUrl) };
+}
+if (pageType === 'AboutPage') webpage.mainEntity = { '@id': ids.person(origin) };
+if (series.length) webpage.hasPart = series.map((item) => galleryNode(item, origin));
+if (date) {
+  webpage.datePublished = date.toISOString();
+  webpage.creator = { '@id': ids.person(origin) };
+  webpage.image = photos.map((photo) => ({ '@id': absolute(photo.path, origin) }));
+}
+graph.push(...photoNodes(photos, origin));
+
+// Escape "<" so no string in the data can close the script element.
+const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+---
+
+<title>{pageTitle}</title>
+<meta name="description" content={metaDescription} />
+{noindex && <meta name="robots" content="noindex" />}
+{canonical && <link rel="canonical" href={canonicalUrl} />}
+<meta name="author" content={site.author.name} />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={site.title} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={metaDescription} />
+{canonical && <meta property="og:url" content={canonicalUrl} />}
+<meta property="og:locale" content={site.locale.replace('-', '_')} />
+{og.url && <meta property="og:image" content={og.url} />}
+{og.url && og.width && <meta property="og:image:width" content={String(og.width)} />}
+{og.url && og.height && <meta property="og:image:height" content={String(og.height)} />}
+{og.url && <meta property="og:image:alt" content={og.alt} />}
+
+<meta name="twitter:card" content={og.url ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={metaDescription} />
+{og.url && <meta name="twitter:image" content={og.url} />}
+{og.url && <meta name="twitter:image:alt" content={og.alt} />}
+
+<link rel="alternate" type="application/rss+xml" title={`${site.title}: new series`} href={absolute(paths.feed(), origin)} />
+{site.licensePage && <link rel="license" href={absolute(site.licensePage.href, origin)} />}
+
+<script is:inline type="application/ld+json" set:html={jsonLd} />

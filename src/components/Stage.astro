@@ -1,0 +1,76 @@
+---
+/**
+ * The enlarged frame. Its box keeps one shape on a page, so nothing moves when
+ * a photo of another shape is chosen. Previous and Next are links to those
+ * photos; the script enlarges them here instead, and puts the new photo's alt
+ * text in [data-alt] for screen readers.
+ *
+ * The picture has decoding="sync" because with "async" the browser sometimes
+ * paints the empty black frame first, which flashes when you step through photos.
+ */
+import type { Shown } from '../lib/pictures';
+import { stageSizes } from '../lib/shapes';
+import { href } from '../lib/urls';
+
+interface Props {
+  /** The frames to step through, in order. */
+  photos: Shown[];
+  current: Shown;
+  tall: boolean;
+  /** Show each photo's own caption under the frame number. */
+  captions?: boolean;
+}
+
+const { photos, current, tall, captions = false } = Astro.props;
+const at = photos.indexOf(current);
+const previous = photos.at(at - 1)!;
+const next = photos[(at + 1) % photos.length]!;
+/** Holds the space of the longest text, so the page stays still while the text changes. */
+const longest = (texts: string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a), '');
+const title = longest(photos.map((photo) => photo.title));
+const place = longest(photos.map((photo) => photo.place));
+const caption = captions ? longest(photos.map((photo) => photo.caption ?? '')) : '';
+---
+
+<figure class:list={['stage', tall && 'stage--tall']} id="stage" data-viewer>
+  <img
+    src={current.large.src}
+    srcset={current.large.srcset}
+    sizes={stageSizes(current.large, tall)}
+    width={current.large.width}
+    height={current.large.height}
+    alt={current.alt}
+    fetchpriority="high"
+    decoding="sync"
+  />
+  <figcaption class="cap">
+    <span class="cap__what" aria-live="polite">
+      <span class="cap__title" data-longest={title}><span data-title>{current.title}</span></span>{' '}
+      <span class="cap__frame num" data-longest={place}><span data-place>{current.place}</span></span>{' '}
+      <span class="sr" data-alt></span>
+    </span>
+    {
+      photos.length > 1 && (
+        <span class="cap__move">
+          <a href={href(previous.path)} data-previous>
+            Previous
+          </a>
+          <a href={href(next.path)} data-next>
+            Next
+          </a>
+        </span>
+      )
+    }
+    {
+      caption && (
+        <span class="cap__text" aria-live="polite" data-longest={caption}>
+          <span data-caption>{current.caption}</span>
+        </span>
+      )
+    }
+  </figcaption>
+</figure>
+
+<script>
+  import '../scripts/viewer.ts';
+</script>

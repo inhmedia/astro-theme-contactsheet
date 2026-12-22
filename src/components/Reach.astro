@@ -1,0 +1,36 @@
+---
+/** How to get in touch: a form when one is set up in site.config.ts, and the email address. */
+import { letters } from '../lib/shapes';
+import { site } from '../site.config';
+
+const { email, form } = site.contact;
+---
+
+{
+  form && (
+    <form class="form" action={form} method="post">
+      <label class="field">
+        <span>Name</span>
+        <input type="text" name="name" autocomplete="name" required />
+      </label>
+      <label class="field">
+        <span>Email</span>
+        <input type="email" name="email" autocomplete="email" required />
+      </label>
+      <label class="field field--wide">
+        <span>Message</span>
+        <textarea name="message" rows="7" required />
+      </label>
+      <button class="button" type="submit">
+        Send message
+      </button>
+    </form>
+  )
+}
+{
+  email && (
+    <p class="reach" style={`--letters: ${letters(email)}`}>
+      <a href={`mailto:${email}`}>{email}</a>
+    </p>
+  )
+}

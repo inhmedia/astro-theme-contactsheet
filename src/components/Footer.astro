@@ -1,0 +1,25 @@
+---
+import { copyright } from '../lib/text';
+import { href, paths } from '../lib/urls';
+import { site } from '../site.config';
+---
+
+<footer class="foot">
+  <span>{copyright}</span>
+  {site.licensePage && <a href={href(site.licensePage.href)}>{site.licensePage.label}</a>}
+  <a href={href(paths.feed())}>RSS</a>
+  {
+    site.social.map((link) => (
+      <a href={href(link.href)} rel="me">
+        {link.label}
+      </a>
+    ))
+  }
+  {
+    site.credit && (
+      <a class="foot__credit" href="https://pixelraider.com/themes/contactsheet/" rel="nofollow">
+        Theme: Contactsheet by PixelRaider
+      </a>
+    )
+  }
+</footer>

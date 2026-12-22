@@ -1,0 +1,70 @@
+---
+/** Standalone pages from src/content/pages/ (Prints, About, Contact…), served at /<file name>/. */
+import type { GetStaticPaths } from 'astro';
+import { type CollectionEntry, render } from 'astro:content';
+import Film from '../components/Film.astro';
+import Reach from '../components/Reach.astro';
+import Who from '../components/Who.astro';
+import Base from '../layouts/Base.astro';
+import { large, withPictures } from '../lib/pictures';
+import { getPages, getSeries } from '../lib/series';
+import { paths } from '../lib/urls';
+import { site } from '../site.config';
+
+export const getStaticPaths = (async () => {
+  const pages = await getPages();
+  for (const page of pages) {
+    if (page.id === '404') throw new Error('The page "404" would replace the not-found page. Rename src/content/pages/404.md.');
+  }
+  return pages.map((page) => ({ params: { slug: page.id }, props: { page } }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  page: CollectionEntry<'pages'>;
+}
+
+const { page } = Astro.props;
+const { data } = page;
+const { Content } = await render(page);
+const image = data.image && (await large(data.image));
+const finals = data.finals ? await withPictures((await getSeries()).flatMap((series) => series.finals)) : [];
+---
+
+<Base
+  title={data.title}
+  description={data.description}
+  body={page.body}
+  image={data.image}
+  imageAlt={data.imageAlt}
+  noindex={data.noindex}
+  photos={finals}
+  pageType={data.about ? 'AboutPage' : data.contact ? 'ContactPage' : 'WebPage'}
+  breadcrumbs={[
+    { name: site.title, path: paths.home() },
+    { name: data.title, path: paths.page(page.id) },
+  ]}
+>
+  <div class="view view--text">
+    <Who heading={data.heading ?? data.title} text={data.description} />
+    <div class="page" id="text">
+      {
+        image && (
+          <figure class="plate">
+            <img src={image.src} srcset={image.srcset} sizes="(min-width: 64rem) 67vw, 94vw" width={image.width} height={image.height} alt={data.imageAlt} fetchpriority="high" decoding="async" />
+            {data.imageCaption && <figcaption>{data.imageCaption}</figcaption>}
+          </figure>
+        )
+      }
+      {
+        finals.length > 0 && (
+          <section class="finals" aria-labelledby="finals">
+            <h2 id="finals">Finals</h2>
+            <Film photos={finals} circles={false} names />
+          </section>
+        )
+      }
+      <div class="prose"><Content /></div>
+      {data.contact && <Reach />}
+    </div>
+  </div>
+</Base>

@@ -1,0 +1,124 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { render } from 'astro:content';
+import Film from '../../components/Film.astro';
+import Stage from '../../components/Stage.astro';
+import Who from '../../components/Who.astro';
+import Base from '../../layouts/Base.astro';
+import { withPictures } from '../../lib/pictures';
+import { getSeries, type Series } from '../../lib/series';
+import { isTall } from '../../lib/shapes';
+import { list } from '../../lib/text';
+import { href, paths } from '../../lib/urls';
+import { site } from '../../site.config';
+
+export const getStaticPaths = (async () => {
+  const all = await getSeries();
+  return all.map((series, index) => ({
+    params: { slug: series.id },
+    // The list wraps around, like the frames do. With two series, one link is enough.
+    props: { series, previous: all.length > 2 ? all.at(index - 1) : undefined, next: all.length > 1 ? all[(index + 1) % all.length] : undefined },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  series: Series;
+  previous?: Series;
+  next?: Series;
+}
+
+const { series, previous, next } = Astro.props;
+const { Content } = await render(series.entry);
+const hasText = Boolean(series.entry.body?.trim());
+
+const photos = await withPictures(series.photos);
+const first = photos.find((photo) => photo.id === series.cover.id)!;
+const tall = isTall(photos.map((photo) => photo.large));
+
+const numbers = photos.map((photo) => photo.number);
+const facts = [
+  ['Film', [series.edgeText, series.roll && `roll ${series.roll}`].filter(Boolean).join(', ')],
+  ['Frames', numbers.length > 1 ? `${numbers[0]} to ${numbers.at(-1)}` : String(numbers[0])],
+  ['Finals', list(series.finals.map((photo) => photo.number))],
+].filter(([, value]) => value);
+
+const others = await Promise.all(
+  [
+    { series: previous, label: 'Previous series' },
+    { series: next, label: 'Next series' },
+  ].flatMap(({ series: other, label }) => (other ? [withPictures([other.cover]).then(([cover]) => ({ other, label, cover: cover! }))] : [])),
+);
+---
+
+<Base
+  title={series.title}
+  description={series.description}
+  image={paths.card(series.id)}
+  imageAlt={series.cover.alt}
+  noindex={series.noindex}
+  pageType="ImageGallery"
+  date={series.date}
+  photos={photos}
+  breadcrumbs={[
+    { name: site.title, path: paths.home() },
+    { name: series.title, path: series.path },
+  ]}
+  skip={{ label: 'Skip to the contact sheet', to: 'sheet' }}
+  first={{ photo: first, tall }}
+>
+  <div class="view">
+    <Who heading={series.heading} meta={series.meta} text={series.description} />
+    <Stage photos={photos} current={first} tall={tall} captions />
+  </div>
+
+  <section class="sheet sheet--full" id="sheet" aria-label="Contact sheet">
+    <Film photos={photos} viewer={{ current: first.id, tall }} />
+  </section>
+
+  {/* Without scripts nothing enlarges, so every photo is here at a good size. */}
+  <noscript>
+    <ol class="plates">
+      {
+        photos.map((photo) => (
+          <li class="plate" id={photo.id}>
+            <img src={photo.large.src} srcset={photo.large.srcset} sizes="(min-width: 64rem) 60vw, 94vw" width={photo.large.width} height={photo.large.height} alt={photo.alt} loading="lazy" decoding="async" />
+            <p class="cap__frame num">{photo.place}</p>
+            {photo.caption && <p>{photo.caption}</p>}
+          </li>
+        ))
+      }
+    </ol>
+  </noscript>
+
+  <section class="about about--series" aria-label="About this series">
+    {hasText && <div class="prose"><Content /></div>}
+    <dl class="facts num">
+      {
+        facts.map(([name, value]) => (
+          <div>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  {
+    others.length > 0 && (
+      <nav class="others" aria-label="Other series">
+        {others.map(({ other, label, cover }) => (
+          <a href={href(other.path)}>
+            <span class="frame">
+              <img src={cover.small.src} srcset={cover.small.srcset} sizes="(min-width: 48rem) 14rem, 45vw" width={cover.small.width} height={cover.small.height} alt="" loading="lazy" decoding="async" />
+            </span>
+            <span>
+              <span class="others__name">{other.title}</span>
+              <span class="others__label">{label}</span>
+            </span>
+          </a>
+        ))}
+      </nav>
+    )
+  }
+</Base>

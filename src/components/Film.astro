@@ -1,0 +1,74 @@
+---
+/**
+ * Strips of film: six frames across, three on a phone. Each frame is a link to
+ * its photo on the series page. With `viewer`, it also carries what the script
+ * needs to enlarge it in place.
+ *
+ * Browsers fetch a small file from `srcset`. The large one is in `src` because
+ * search engines read that, and the page's data about the photo names it.
+ */
+import { LOOPS } from '../lib/loops';
+import type { Shown } from '../lib/pictures';
+import { stageSizes, stripSizes } from '../lib/shapes';
+import { href } from '../lib/urls';
+
+interface Props {
+  photos: Shown[];
+  viewer?: { current: string; tall: boolean };
+  /** Draw the red circles. */
+  circles?: boolean;
+  /** Print the series' name on the edge of every frame, in place of the film's: for a strip from several series. */
+  names?: boolean;
+}
+
+const { photos, viewer, circles = true, names = false } = Astro.props;
+
+const forScript = (photo: Shown) =>
+  viewer && {
+    'aria-current': photo.id === viewer.current ? ('true' as const) : undefined,
+    'data-title': photo.title,
+    'data-place': photo.place,
+    'data-caption': photo.caption,
+    'data-src': photo.large.src,
+    'data-srcset': photo.large.srcset,
+    'data-sizes': stageSizes(photo.large, viewer.tall),
+    'data-width': photo.large.width,
+    'data-height': photo.large.height,
+  };
+---
+
+<div class="film">
+  {
+    photos.map((photo, index) => (
+      <a class="frame" href={href(photo.path)} {...forScript(photo)}>
+        <span class="sr">
+          {photo.title}, frame {photo.number}
+          {photo.final && ', a final'}:
+        </span>
+        <span class="edge edge--top" aria-hidden="true">
+          <span>{names ? photo.title : index % 3 === 0 && photo.edgeText}</span>
+          <span>{photo.roll}</span>
+        </span>
+        <img
+          src={photo.large.src}
+          srcset={photo.small.srcset}
+          sizes={stripSizes(photo.small)}
+          width={photo.large.width}
+          height={photo.large.height}
+          alt={photo.alt}
+          loading="lazy"
+          decoding="async"
+        />
+        <span class="edge edge--bottom" aria-hidden="true">
+          <span>▸{photo.number}</span>
+          <span>{photo.number}A</span>
+        </span>
+        {circles && photo.loop !== undefined && (
+          <svg class="mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d={LOOPS[photo.loop]} />
+          </svg>
+        )}
+      </a>
+    ))
+  }
+</div>

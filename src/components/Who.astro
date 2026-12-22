@@ -1,0 +1,47 @@
+---
+/** The left column of every page: the name, what this page is, and the menu. */
+import { letters } from '../lib/shapes';
+import { href, paths } from '../lib/urls';
+import { site } from '../site.config';
+
+interface Props {
+  /** The page's H1. Leave it out on the home page, where the name is the H1. */
+  heading?: string;
+  /** "2026, roll 412". */
+  meta?: string;
+  text?: string;
+}
+
+const { heading, meta, text } = Astro.props;
+const here = Astro.url.pathname;
+---
+
+<header class:list={['who', heading && 'who--inner']}>
+  {
+    heading ? (
+      <>
+        <p class="who__name">
+          <a href={href(paths.home())}>{site.title}</a>
+        </p>
+        <h1 style={`--letters: ${letters(heading)}`}>{heading}</h1>
+        {meta && <p class="who__meta num">{meta}</p>}
+      </>
+    ) : (
+      <h1 style={`--letters: ${letters(site.title)}`}>
+        <a href={href(paths.home())}>{site.title}</a>
+      </h1>
+    )
+  }
+  {text && <p>{text}</p>}
+  {
+    site.nav.length > 0 && (
+      <nav aria-label="Main">
+        {site.nav.map((link) => (
+          <a href={href(link.href)} aria-current={href(link.href) === here ? 'page' : undefined}>
+            {link.label}
+          </a>
+        ))}
+      </nav>
+    )
+  }
+</header>
